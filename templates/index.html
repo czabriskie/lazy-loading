@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DynamoDB Web App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .user-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+        }
+        .user-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .timestamp {
+            font-size: 0.8em;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <div class="container py-5">
+        <div class="row">
+            <div class="col-12">
+                <h1 class="text-center mb-4">
+                    <i class="fas fa-database text-primary"></i>
+                    DynamoDB Web App
+                </h1>
+            </div>
+        </div>
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="row">
+            <!-- Add User Form -->
+            <div class="col-md-4">
+                <div class="card shadow">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0">
+                            <i class="fas fa-user-plus"></i>
+                            Add New User
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="/add_user">
+                            <div class="mb-3">
+                                <label for="user_id" class="form-label">User ID *</label>
+                                <input type="text" class="form-control" id="user_id" name="user_id" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="name" class="form-label">Name *</label>
+                                <input type="text" class="form-control" id="name" name="name" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="email" class="form-label">Email *</label>
+                                <input type="email" class="form-control" id="email" name="email" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="age" class="form-label">Age</label>
+                                <input type="number" class="form-control" id="age" name="age" min="1" max="120">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="city" class="form-label">City</label>
+                                <input type="text" class="form-control" id="city" name="city">
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="theme" class="form-label">Theme Preference</label>
+                                <select class="form-select" id="theme" name="theme">
+                                    <option value="">Select theme</option>
+                                    <option value="light">Light</option>
+                                    <option value="dark">Dark</option>
+                                </select>
+                            </div>
+                            
+                            <div class="mb-3 form-check">
+                                <input type="checkbox" class="form-check-input" id="notifications" name="notifications">
+                                <label class="form-check-label" for="notifications">
+                                    Enable Notifications
+                                </label>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary w-100 mb-2">
+                                <i class="fas fa-save"></i>
+                                Add User
+                            </button>
+                            
+                            <button type="button" class="btn btn-outline-secondary w-100 mb-2" onclick="fillDemoData()">
+                                <i class="fas fa-magic"></i>
+                                Fill Demo Data
+                            </button>
+                            
+                            <a href="/demo_data" class="btn btn-success w-100">
+                                <i class="fas fa-database"></i>
+                                Add Sample Users
+                            </a>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Users List -->
+            <div class="col-md-8">
+                <div class="card shadow">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">
+                            <i class="fas fa-users"></i>
+                            Users in Database
+                            <span class="badge bg-light text-dark ms-2">{{ total_count }}</span>
+                        </h5>
+                        <div>
+                            <button class="btn btn-light btn-sm" onclick="refreshUsers()">
+                                <i class="fas fa-sync-alt" id="refresh-icon"></i>
+                                Refresh
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <!-- Search and Filter Controls -->
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <form method="GET" class="d-flex">
+                                    {% if request.args.get('cache') == 'true' %}
+                                    <input type="hidden" name="cache" value="true">
+                                    {% endif %}
+                                    <select name="city" class="form-select me-2" onchange="this.form.submit()">
+                                        <option value="">All Cities ({{ cities|length }} available)</option>
+                                        {% for city in cities %}
+                                            <option value="{{ city }}" {% if city == city_filter %}selected{% endif %}>
+                                                {{ city }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </form>
+                            </div>
+                            <div class="col-md-6 text-end">
+                                <div class="btn-group me-2" role="group">
+                                    <input type="checkbox" class="btn-check" id="cache-toggle" onchange="toggleCaching()" {% if request.args.get('cache') == 'true' %}checked{% endif %}>
+                                    <label class="btn btn-outline-primary btn-sm" for="cache-toggle">
+                                        <i class="fas fa-rocket"></i>
+                                        {% if request.args.get('cache') == 'true' %}Caching ON{% else %}Caching OFF{% endif %}
+                                    </label>
+                                </div>
+                                <button class="btn btn-outline-info btn-sm me-2" onclick="showCacheStats()">
+                                    <i class="fas fa-chart-bar"></i>
+                                    Cache Stats
+                                </button>
+                                <button class="btn btn-outline-warning btn-sm me-2" onclick="clearCache()">
+                                    <i class="fas fa-broom"></i>
+                                    Clear Cache
+                                </button>
+                                <a href="/debug" class="btn btn-info btn-sm me-2">
+                                    <i class="fas fa-bug"></i>
+                                    Debug
+                                </a>
+                                <a href="/load_bulk_data" class="btn btn-warning btn-sm">
+                                    <i class="fas fa-database"></i>
+                                    Load Bulk Data
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Loading indicator -->
+                        <div id="loading-indicator" class="text-center py-4" style="display: none;">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2 text-muted">Loading users from DynamoDB...</p>
+                        </div>
+
+                        <!-- Users Grid -->
+                        <div id="users-grid">
+                            {% if users %}
+                            {% if city_filter %}
+                                <div class="alert alert-info">
+                                    <i class="fas fa-filter"></i>
+                                    Showing <strong>{{ users|length }}</strong> users from <strong>{{ city_filter }}</strong>
+                                    <a href="/" class="btn btn-outline-primary btn-sm ms-2">
+                                        <i class="fas fa-times"></i>
+                                        Clear Filter
+                                    </a>
+                                </div>
+                            {% endif %}
+                            <div class="row">
+                                {% for user in users %}
+                                    <div class="col-md-6 mb-3">
+                                        <div class="card user-card border-0 bg-light" 
+                                             onclick="window.location.href='/user/{{ user.user_id }}/{{ user.timestamp }}'">
+                                            <div class="card-body p-3">
+                                                <h6 class="card-title mb-1">
+                                                    <i class="fas fa-user text-primary"></i>
+                                                    {{ user.name }}
+                                                </h6>
+                                                <p class="card-text mb-1">
+                                                    <small class="text-muted">ID: {{ user.user_id }}</small>
+                                                </p>
+                                                <p class="card-text mb-1">
+                                                    <i class="fas fa-envelope text-muted"></i>
+                                                    {{ user.email }}
+                                                </p>
+                                                {% if user.city %}
+                                                    <p class="card-text mb-1">
+                                                        <i class="fas fa-map-marker-alt text-muted"></i>
+                                                        {{ user.city }}
+                                                    </p>
+                                                {% endif %}
+                                                <p class="timestamp mb-0">
+                                                    <i class="fas fa-clock"></i>
+                                                    {{ moment(user.timestamp).format('MMM DD, YYYY HH:mm') if moment else 
+                                                       (user.timestamp | int | timestamp_to_date) }}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            
+                            {% if has_more %}
+                                <div class="text-center mt-3">
+                                    <button class="btn btn-outline-primary" onclick="loadMore()">
+                                        <i class="fas fa-plus"></i>
+                                        Load More Users
+                                    </button>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <div class="text-center text-muted py-4">
+                                <i class="fas fa-users fa-3x mb-3"></i>
+                                {% if city_filter %}
+                                    <p>No users found in {{ city_filter }}.</p>
+                                    <a href="/" class="btn btn-outline-primary">Show All Users</a>
+                                {% else %}
+                                    <p>No users found. Add your first user using the form on the left!</p>
+                                    <p class="small">Or <a href="/load_bulk_data">load bulk sample data</a> for testing.</p>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function fillDemoData() {
+            // Sample demo data
+            const demoUsers = [
+                {
+                    user_id: 'demo_' + Math.floor(Math.random() * 10000),
+                    name: 'John Doe',
+                    email: 'john.doe@example.com',
+                    age: 30,
+                    city: 'Boston',
+                    theme: 'dark',
+                    notifications: true
+                },
+                {
+                    user_id: 'demo_' + Math.floor(Math.random() * 10000),
+                    name: 'Jane Smith',
+                    email: 'jane.smith@example.com',
+                    age: 25,
+                    city: 'Seattle',
+                    theme: 'light',
+                    notifications: false
+                },
+                {
+                    user_id: 'demo_' + Math.floor(Math.random() * 10000),
+                    name: 'Mike Wilson',
+                    email: 'mike.wilson@example.com',
+                    age: 38,
+                    city: 'Austin',
+                    theme: 'dark',
+                    notifications: true
+                }
+            ];
+            
+            // Pick a random demo user
+            const randomUser = demoUsers[Math.floor(Math.random() * demoUsers.length)];
+            
+            // Fill the form
+            document.getElementById('user_id').value = randomUser.user_id;
+            document.getElementById('name').value = randomUser.name;
+            document.getElementById('email').value = randomUser.email;
+            document.getElementById('age').value = randomUser.age;
+            document.getElementById('city').value = randomUser.city;
+            document.getElementById('theme').value = randomUser.theme;
+            document.getElementById('notifications').checked = randomUser.notifications;
+            
+            // Add a visual indication
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-check"></i> Demo Data Filled!';
+            button.classList.remove('btn-outline-secondary');
+            button.classList.add('btn-success');
+            
+            setTimeout(() => {
+                button.innerHTML = originalText;
+                button.classList.remove('btn-success');
+                button.classList.add('btn-outline-secondary');
+            }, 2000);
+        }
+
+        function refreshUsers() {
+            const refreshIcon = document.getElementById('refresh-icon');
+            const loadingIndicator = document.getElementById('loading-indicator');
+            const usersGrid = document.getElementById('users-grid');
+            
+            // Show loading state
+            refreshIcon.classList.add('fa-spin');
+            loadingIndicator.style.display = 'block';
+            usersGrid.style.opacity = '0.5';
+            
+            // Simulate loading delay (refresh page after delay)
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        }
+
+        function loadMore() {
+            const button = event.target.closest('button');
+            const originalText = button.innerHTML;
+            
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Loading...';
+            button.disabled = true;
+            
+            // Simulate loading more data
+            setTimeout(() => {
+                window.location.href = window.location.href + (window.location.search ? '&' : '?') + 'page=2';
+            }, 1000);
+        }
+
+        function toggleCaching() {
+            const cacheToggle = document.getElementById('cache-toggle');
+            const currentUrl = new URL(window.location);
+            
+            if (cacheToggle.checked) {
+                currentUrl.searchParams.set('cache', 'true');
+            } else {
+                currentUrl.searchParams.delete('cache');
+            }
+            
+            // Show loading and redirect
+            const loadingIndicator = document.getElementById('loading-indicator');
+            loadingIndicator.style.display = 'block';
+            
+            window.location.href = currentUrl.toString();
+        }
+
+        function showCacheStats() {
+            fetch('/api/cache/status')
+                .then(response => response.json())
+                .then(data => {
+                    let message = `Redis Cache Status:\n\n`;
+                    message += `Available: ${data.available ? 'Yes' : 'No'}\n`;
+                    message += `Total Keys: ${data.total_keys || 0}\n`;
+                    if (data.keys && data.keys.length > 0) {
+                        message += `\nCached Data:\n`;
+                        data.keys.forEach(key => {
+                            message += `- ${key}\n`;
+                        });
+                    }
+                    alert(message);
+                })
+                .catch(error => {
+                    alert('Error fetching cache stats: ' + error.message);
+                });
+        }
+
+        function clearCache() {
+            if (confirm('Are you sure you want to clear all cached data?')) {
+                fetch('/api/cache/clear', { method: 'POST' })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert('Cache cleared successfully!');
+                        } else {
+                            alert('Error clearing cache: ' + data.error);
+                        }
+                    })
+                    .catch(error => {
+                        alert('Error clearing cache: ' + error.message);
+                    });
+            }
+        }
+
+        // Show loading indicator when clicking on user cards
+        document.addEventListener('DOMContentLoaded', function() {
+            const userCards = document.querySelectorAll('.user-card');
+            userCards.forEach(card => {
+                card.addEventListener('click', function() {
+                    const loadingIndicator = document.getElementById('loading-indicator');
+                    loadingIndicator.style.display = 'block';
+                });
+            });
+        });
+    </script>
+</body>
+</html>

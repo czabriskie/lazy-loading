@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Details - DynamoDB Web App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .detail-card {
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .json-display {
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .badge-custom {
+            font-size: 0.8em;
+            padding: 0.5em 0.8em;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <!-- Back Button -->
+                <div class="mb-4">
+                    <a href="/" class="btn btn-outline-primary">
+                        <i class="fas fa-arrow-left"></i>
+                        Back to Users List
+                    </a>
+                </div>
+
+                <!-- User Details Card -->
+                <div class="card detail-card">
+                    <div class="card-header bg-primary text-white">
+                        <h4 class="mb-0">
+                            <i class="fas fa-user-circle"></i>
+                            User Details
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <!-- Basic Information -->
+                            <div class="col-md-6">
+                                <h5 class="text-primary mb-3">
+                                    <i class="fas fa-info-circle"></i>
+                                    Basic Information
+                                </h5>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">User ID:</label>
+                                    <p class="text-muted">{{ user.user_id }}</p>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Name:</label>
+                                    <p class="text-muted">{{ user.name }}</p>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Email:</label>
+                                    <p class="text-muted">
+                                        <a href="mailto:{{ user.email }}" class="text-decoration-none">
+                                            {{ user.email }}
+                                        </a>
+                                    </p>
+                                </div>
+                                
+                                {% if user.age %}
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Age:</label>
+                                    <p class="text-muted">{{ user.age }} years old</p>
+                                </div>
+                                {% endif %}
+                                
+                                {% if user.city %}
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">City:</label>
+                                    <p class="text-muted">
+                                        <i class="fas fa-map-marker-alt text-danger"></i>
+                                        {{ user.city }}
+                                    </p>
+                                </div>
+                                {% endif %}
+                            </div>
+                            
+                            <!-- Additional Information -->
+                            <div class="col-md-6">
+                                <h5 class="text-success mb-3">
+                                    <i class="fas fa-cog"></i>
+                                    Additional Information
+                                </h5>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Timestamp:</label>
+                                    <p class="text-muted">
+                                        <i class="fas fa-clock text-info"></i>
+                                        {{ user.timestamp }}
+                                        <br>
+                                        <small class="text-muted">
+                                            ({{ user.timestamp | int | timestamp_to_date if user.timestamp else 'Unknown' }})
+                                        </small>
+                                    </p>
+                                </div>
+                                
+                                {% if user.preferences %}
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Preferences:</label>
+                                    <div>
+                                        {% if user.preferences.theme %}
+                                            <span class="badge bg-secondary badge-custom me-2">
+                                                <i class="fas fa-palette"></i>
+                                                Theme: {{ user.preferences.theme }}
+                                            </span>
+                                        {% endif %}
+                                        {% if user.preferences.notifications is defined %}
+                                            <span class="badge bg-{{ 'success' if user.preferences.notifications else 'warning' }} badge-custom">
+                                                <i class="fas fa-{{ 'bell' if user.preferences.notifications else 'bell-slash' }}"></i>
+                                                Notifications: {{ 'On' if user.preferences.notifications else 'Off' }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <hr class="my-4">
+                        
+                        <!-- Raw JSON Data -->
+                        <div class="mb-3">
+                            <h5 class="text-info mb-3">
+                                <i class="fas fa-code"></i>
+                                Raw Data (JSON)
+                            </h5>
+                            <div class="json-display">{{ user | tojson(indent=2) }}</div>
+                        </div>
+                        
+                        <!-- Action Buttons -->
+                        <div class="text-center mt-4">
+                            <button class="btn btn-outline-info me-2" onclick="copyToClipboard()">
+                                <i class="fas fa-copy"></i>
+                                Copy JSON
+                            </button>
+                            <a href="/api/user/{{ user.user_id }}/{{ user.timestamp }}" 
+                               class="btn btn-outline-success" target="_blank">
+                                <i class="fas fa-download"></i>
+                                View API Response
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function copyToClipboard() {
+            const jsonText = document.querySelector('.json-display').textContent;
+            navigator.clipboard.writeText(jsonText).then(function() {
+                // Show success message
+                const btn = event.target.closest('button');
+                const originalText = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+                btn.classList.remove('btn-outline-info');
+                btn.classList.add('btn-success');
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-outline-info');
+                }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>

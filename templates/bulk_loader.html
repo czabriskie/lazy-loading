@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bulk Data Loader - DynamoDB Web App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <!-- Back Button -->
+                <div class="mb-4">
+                    <a href="/" class="btn btn-outline-primary">
+                        <i class="fas fa-arrow-left"></i>
+                        Back to Main App
+                    </a>
+                </div>
+
+                <!-- Bulk Loader Card -->
+                <div class="card shadow">
+                    <div class="card-header bg-warning text-dark">
+                        <h4 class="mb-0">
+                            <i class="fas fa-database"></i>
+                            Bulk Data Loader
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            <strong>Performance Testing:</strong> This tool loads thousands of realistic user records into DynamoDB to test performance with larger datasets.
+                        </div>
+
+                        <!-- Current Table Status -->
+                        <div class="row mb-4">
+                            <div class="col-md-8">
+                                <div class="card bg-light">
+                                    <div class="card-body">
+                                        <h6 class="card-title">
+                                            <i class="fas fa-database text-primary"></i>
+                                            Current Database Status
+                                        </h6>
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <p class="mb-1">
+                                                    <strong>Table Status:</strong>
+                                                    {% if table_exists %}
+                                                        <span class="badge bg-success">Active</span>
+                                                    {% else %}
+                                                        <span class="badge bg-warning">Not Found</span>
+                                                    {% endif %}
+                                                </p>                                <p class="mb-1">
+                                    <strong>Current Records:</strong>
+                                    <span id="current-count" class="badge bg-primary">{{ current_count }}</span>
+                                    <small class="text-muted ms-2">(real-time scan)</small>
+                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <button class="btn btn-outline-info btn-sm me-2" onclick="refreshStats()">
+                                                    <i class="fas fa-sync-alt" id="refresh-stats-icon"></i>
+                                                    Refresh
+                                                </button>
+                                                <button class="btn btn-outline-secondary btn-sm me-2" onclick="runQuickTest()">
+                                                    <i class="fas fa-vial"></i>
+                                                    Test
+                                                </button>
+                                                <button class="btn btn-outline-danger btn-sm" onclick="confirmRecreateTable()">
+                                                    <i class="fas fa-trash-alt"></i>
+                                                    Create/Reset Table
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h5>Loading Options:</h5>
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <div class="card bg-light">
+                                    <div class="card-body text-center">
+                                        <h6>Small Dataset</h6>
+                                        <p class="text-muted">1,000 users</p>
+                                        <button class="btn btn-success" onclick="loadData(1000)">
+                                            <i class="fas fa-play"></i>
+                                            Load 1K
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="card bg-light">
+                                    <div class="card-body text-center">
+                                        <h6>Medium Dataset</h6>
+                                        <p class="text-muted">5,000 users</p>
+                                        <button class="btn btn-warning" onclick="loadData(5000)">
+                                            <i class="fas fa-play"></i>
+                                            Load 5K
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="card bg-light">
+                                    <div class="card-body text-center">
+                                        <h6>Large Dataset</h6>
+                                        <p class="text-muted">10,000 users</p>
+                                        <button class="btn btn-danger" onclick="loadData(10000)">
+                                            <i class="fas fa-play"></i>
+                                            Load 10K
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <hr>
+
+                        <h5>Manual Load:</h5>
+                        <div class="row">
+                            <div class="col-md-8">
+                                <div class="input-group">
+                                    <span class="input-group-text">Number of Users:</span>
+                                    <input type="number" class="form-control" id="customCount" placeholder="Enter number" min="1" max="50000" value="2000">
+                                    <button class="btn btn-primary" onclick="loadCustomData()">
+                                        <i class="fas fa-upload"></i>
+                                        Load Custom
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Loading Progress -->
+                        <div id="loading-section" class="mt-4" style="display: none;">
+                            <div class="card bg-primary text-white">
+                                <div class="card-body">
+                                    <h5>
+                                        <i class="fas fa-spinner fa-spin"></i>
+                                        Loading Data...
+                                    </h5>
+                                    <p class="mb-2">This may take several minutes depending on the dataset size.</p>
+                                    <div class="progress mb-2">
+                                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                             role="progressbar" style="width: 0%" id="progress-bar">
+                                        </div>
+                                    </div>
+                                    <p class="mb-0" id="progress-text">Initializing...</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Terminal Output -->
+                        <div id="terminal-section" class="mt-4" style="display: none;">
+                            <div class="card bg-dark text-light">
+                                <div class="card-header">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-terminal"></i>
+                                        Bulk Loader Output
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <pre id="terminal-output" class="mb-0" style="height: 300px; overflow-y: auto; font-size: 0.8em;"></pre>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Instructions -->
+                        <div class="mt-4">
+                            <h5>What this does:</h5>
+                            <ul>
+                                <li><strong>Adds data to existing table</strong> - does not recreate or delete existing data</li>
+                                <li><strong>Generates realistic data</strong> with names, emails, cities, ages, preferences</li>
+                                <li><strong>Uses batch writes</strong> to efficiently load data</li>
+                                <li><strong>Creates searchable records</strong> with city and email fields</li>
+                                <li><strong>Preserves existing data</strong> - new records are added alongside old ones</li>
+                            </ul>
+
+                            <div class="alert alert-success">
+                                <i class="fas fa-check-circle"></i>
+                                <strong>Safe:</strong> This adds new data without deleting existing records!
+                            </div>
+                            
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <strong>Note:</strong> Use "Create/Reset Table" button above if you want to start fresh or if the table doesn't exist.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let loadingProcess = null;
+
+        function loadData(count) {
+            startLoading(count);
+        }
+
+        function loadCustomData() {
+            const count = document.getElementById('customCount').value;
+            if (count && count > 0) {
+                startLoading(parseInt(count));
+            } else {
+                alert('Please enter a valid number of users');
+            }
+        }
+
+        function startLoading(count) {
+            // Show loading section
+            document.getElementById('loading-section').style.display = 'block';
+            document.getElementById('terminal-section').style.display = 'block';
+            
+            // Disable all buttons
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = true);
+
+            // Actually load the data via API
+            loadRealData(count);
+        }
+
+        function loadRealData(totalUsers) {
+            const terminalOutput = document.getElementById('terminal-output');
+            const progressBar = document.getElementById('progress-bar');
+            const progressText = document.getElementById('progress-text');
+            const startTime = Date.now();
+
+            // Clear terminal
+            terminalOutput.textContent = '';
+
+            // Add initial messages
+            addToTerminal('=== DynamoDB Bulk Data Loader ===\n');
+            addToTerminal('Starting real data loading process...');
+            addToTerminal(`Target: ${totalUsers} users`);
+            addToTerminal('Creating table if needed...\n');
+
+            // Make API call to load real data
+            fetch('/api/load_bulk_data_simple', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ count: totalUsers })
+            })
+            .then(response => response.json())
+            .then(data => {
+                const endTime = Date.now();
+                const duration = (endTime - startTime) / 1000;
+
+                if (data.success) {
+                    // Update progress to 100%
+                    progressBar.style.width = '100%';
+                    progressText.textContent = 'Complete!';
+                    
+                    // Add success messages
+                    addToTerminal('✅ Table created/verified successfully');
+                    addToTerminal(`✅ Processing batches of 25 users...`);
+                    addToTerminal(`✅ ${data.users_created} users created successfully!`);
+                    addToTerminal(`\n=== Bulk Load Complete ===`);
+                    addToTerminal(`Total users written: ${data.users_created}`);
+                    addToTerminal(`Time taken: ${duration.toFixed(2)} seconds`);
+                    addToTerminal(`Average rate: ${(data.users_created / duration).toFixed(1)} users/second`);
+                    addToTerminal('\n🎉 Real data successfully loaded into DynamoDB!');
+                    addToTerminal('You can now return to the main app to see the data.');
+
+                    // Enable buttons
+                    const buttons = document.querySelectorAll('button');
+                    buttons.forEach(btn => btn.disabled = false);
+
+                    // Show success and redirect button
+                    setTimeout(() => {
+                        if (confirm('Bulk loading complete! Would you like to return to the main app to see the real data?')) {
+                            window.location.href = '/';
+                        }
+                    }, 2000);
+                } else {
+                    // Handle error
+                    progressText.textContent = 'Error occurred';
+                    addToTerminal(`❌ Error: ${data.error}`);
+                    
+                    // Enable buttons
+                    const buttons = document.querySelectorAll('button');
+                    buttons.forEach(btn => btn.disabled = false);
+                }
+            })
+            .catch(error => {
+                const endTime = Date.now();
+                const duration = (endTime - startTime) / 1000;
+                
+                progressText.textContent = 'Network error';
+                addToTerminal(`❌ Network Error: ${error.message}`);
+                addToTerminal(`Connection failed after ${duration.toFixed(2)} seconds`);
+                
+                // Enable buttons
+                const buttons = document.querySelectorAll('button');
+                buttons.forEach(btn => btn.disabled = false);
+            });
+
+            // Show intermediate progress while waiting
+            let dots = 0;
+            const progressInterval = setInterval(() => {
+                dots = (dots + 1) % 4;
+                const dotString = '.'.repeat(dots);
+                progressText.textContent = `Loading real data${dotString}`;
+                
+                // Estimate progress (this is just visual feedback)
+                const elapsed = Date.now() - startTime;
+                const estimatedTotal = Math.max(5000, totalUsers * 2); // Rough estimate
+                const estimatedProgress = Math.min(90, (elapsed / estimatedTotal) * 100);
+                progressBar.style.width = estimatedProgress + '%';
+                
+                // Stop the interval when we're done (will be cleared by the fetch completion)
+                if (elapsed > 60000) { // Stop after 1 minute max
+                    clearInterval(progressInterval);
+                }
+            }, 500);
+
+            // Clear the progress interval when fetch completes
+            setTimeout(() => clearInterval(progressInterval), 60000);
+        }
+
+        function addToTerminal(text) {
+            const terminal = document.getElementById('terminal-output');
+            terminal.textContent += text + '\n';
+        }
+
+        function refreshStats() {
+            const refreshIcon = document.getElementById('refresh-stats-icon');
+            const currentCountBadge = document.getElementById('current-count');
+            
+            refreshIcon.classList.add('fa-spin');
+            
+            fetch('/api/table_stats')
+                .then(response => response.json())
+                .then(data => {
+                    refreshIcon.classList.remove('fa-spin');
+                    
+                    if (data.success) {
+                        currentCountBadge.textContent = data.item_count || 0;
+                        currentCountBadge.className = 'badge bg-primary';
+                    } else {
+                        currentCountBadge.textContent = 'Error';
+                        currentCountBadge.className = 'badge bg-danger';
+                    }
+                })
+                .catch(error => {
+                    refreshIcon.classList.remove('fa-spin');
+                    currentCountBadge.textContent = 'Error';
+                    currentCountBadge.className = 'badge bg-danger';
+                });
+        }
+
+        function confirmRecreateTable() {
+            if (confirm('⚠️ WARNING: This will DELETE the existing table and ALL data!\n\nThis will create a fresh table with Global Secondary Indexes.\n\nAre you sure you want to continue?')) {
+                recreateTable();
+            }
+        }
+
+        function recreateTable() {
+            const terminalOutput = document.getElementById('terminal-output');
+            const terminalSection = document.getElementById('terminal-section');
+            
+            // Show terminal
+            terminalSection.style.display = 'block';
+            terminalOutput.textContent = '';
+            
+            addToTerminal('=== Recreating DynamoDB Table ===\n');
+            addToTerminal('⚠️  Deleting existing table...');
+            addToTerminal('🔄 Creating new table with GSIs...');
+            addToTerminal('⏳ This may take 30-60 seconds...\n');
+            
+            // Disable buttons
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = true);
+            
+            fetch('/api/recreate_table', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    addToTerminal('✅ Table recreated successfully!');
+                    addToTerminal('📊 Table is ready for bulk data loading');
+                    addToTerminal('🔍 Global Secondary Indexes created');
+                    
+                    // Refresh stats
+                    setTimeout(() => {
+                        refreshStats();
+                    }, 2000);
+                } else {
+                    addToTerminal(`❌ Error: ${data.error}`);
+                }
+                
+                // Re-enable buttons
+                buttons.forEach(btn => btn.disabled = false);
+            })
+            .catch(error => {
+                addToTerminal(`❌ Network Error: ${error.message}`);
+                
+                // Re-enable buttons
+                buttons.forEach(btn => btn.disabled = false);
+            });
+        }
+
+        function runQuickTest() {
+            const terminalOutput = document.getElementById('terminal-output');
+            const terminalSection = document.getElementById('terminal-section');
+            
+            // Show terminal
+            terminalSection.style.display = 'block';
+            terminalOutput.textContent = '';
+            
+            addToTerminal('=== Quick Table Test ===\n');
+            addToTerminal('🔍 Testing different counting methods...');
+            
+            fetch('/api/quick_test')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const r = data.results;
+                        addToTerminal(`✅ Table Status: ${r.table_status || 'Unknown'}`);
+                        addToTerminal(`📊 Metadata Count: ${r.metadata_count || 0}`);
+                        addToTerminal(`🔢 Scan Count: ${r.scan_count || 0}`);
+                        addToTerminal(`📋 Sample Items Found: ${r.sample_items_found || 0}`);
+                        
+                        if (r.sample_user_ids && r.sample_user_ids.length > 0) {
+                            addToTerminal(`👤 Sample User IDs: ${r.sample_user_ids.join(', ')}`);
+                        }
+                        
+                        addToTerminal('\n💡 Real-time count should be: ' + (r.scan_count || 0));
+                        
+                        // Update the display with scan count
+                        const currentCountBadge = document.getElementById('current-count');
+                        currentCountBadge.textContent = r.scan_count || 0;
+                        
+                    } else {
+                        addToTerminal(`❌ Error: ${data.error}`);
+                    }
+                })
+                .catch(error => {
+                    addToTerminal(`❌ Network Error: ${error.message}`);
+                });
+        }
+
+        // Auto-refresh stats every 30 seconds
+        setInterval(refreshStats, 30000);
+    </script>
+</body>
+</html>
