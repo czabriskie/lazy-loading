@@ -103,3 +103,5 @@ Your AWS user/role needs the following DynamoDB permissions:
 - `dynamodb:PutItem`
 - `dynamodb:GetItem`
 - `dynamodb:ListTables`
+
+Some nonsense
